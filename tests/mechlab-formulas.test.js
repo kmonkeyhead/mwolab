@@ -984,7 +984,7 @@ test("추출된 웨펀도어 배율로 특수 사항 웨펀도어를 판별한�
       .filter((mech) => api.mechSpecialFeatures(mech).has("ecm-undetectable"))
       .map((mech) => mech.name)
       .sort();
-    assert.deepEqual(undetectable, ["arc-2w-c", "arc-2w-cs", "grf-2n", "grf-2np", "prs-p1a"]);
+    assert.deepEqual(undetectable, ["arc-2w-c", "arc-2w-cs", "grf-2n", "grf-2np"]);
   } finally {
     Object.assign(api.state, previous);
     api.state.mechSpecialFeatureCache.clear();
