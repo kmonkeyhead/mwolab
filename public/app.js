@@ -8198,7 +8198,8 @@ function renderMechHardpointFilterControls() {
     (row) => row.dataset.mechHardpointFilterRow,
   );
   if (
-    renderedTypes.length !== MECH_HARDPOINT_FILTER_ORDER.length
+    rows.lang !== document.documentElement.lang
+    || renderedTypes.length !== MECH_HARDPOINT_FILTER_ORDER.length
     || renderedTypes.some((type, index) => type !== MECH_HARDPOINT_FILTER_ORDER[index])
   ) {
     rows.innerHTML = MECH_HARDPOINT_FILTER_ORDER.map((type) => {
@@ -8234,6 +8235,7 @@ function renderMechHardpointFilterControls() {
         </div>
       `;
     }).join("");
+    rows.lang = document.documentElement.lang;
   }
 
   rows.querySelectorAll("[data-mech-hardpoint-filter-row]").forEach((row) => {
@@ -8398,7 +8400,7 @@ function renderMechFilterControls() {
     || renderedSpecialTypes.some((type, index) => type !== availableSpecialTypes[index])
   ) {
     specialOptions.innerHTML = `
-      <button type="button" data-mech-filter-special-all>${t("filters.all")}</button>
+      <button type="button" data-mech-filter-special-all data-i18n="filters.all">${t("filters.all")}</button>
       ${state.mechSpecialTypeOptions.map((option) => `
         <button type="button" data-mech-filter-special-type="${escapeHtml(option.key)}">${escapeHtml(option.label)}</button>
       `).join("")}
