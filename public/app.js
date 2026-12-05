@@ -4,8 +4,10 @@ if (!QUIRK_CALCULATIONS) {
 }
 const {
   addQuirk,
+  normalizeQuirkName,
   quirkValueText,
-  quirkFilterMagnitude,
+  meetsQuirkMinimum,
+  createOmnipodCombinationSearch,
   quirkValues,
   quirkAdd,
   quirkMultiplier,
@@ -553,6 +555,9 @@ const TEXT = {
     "filters.specialFeaturesTab": "특수기능",
     "filters.quirksTab": "쿼크",
     "filters.quirkMatchMode": "쿼크 포함 방식",
+    "filters.omnipods": "옵니포드",
+    "filters.includeOmnipodCombinations": "필터 조건에 맞는 옵니포드 조합 설정",
+    "filters.omnipodWeaponsRemoved": "필터 조건에 맞춰 옵니포드를 교체하고 탈착 가능한 무장을 모두 해제했습니다.",
     "filters.quirkList": "쿼크 목록",
     "filters.quirkSearch": "쿼크 검색",
     "filters.minimumQuirkValue": "최소 쿼크 수치",
@@ -1225,6 +1230,9 @@ const TEXT = {
     "filters.specialFeaturesTab": "Special features",
     "filters.quirksTab": "Quirks",
     "filters.quirkMatchMode": "Quirk matching",
+    "filters.omnipods": "Omnipods",
+    "filters.includeOmnipodCombinations": "Fit an Omnipod combination that matches the filters",
+    "filters.omnipodWeaponsRemoved": "Omnipods were changed to match the filters. All removable weapons have been unequipped.",
     "filters.quirkList": "Quirk list",
     "filters.quirkSearch": "Search quirks",
     "filters.minimumQuirkValue": "Minimum quirk value",
@@ -2528,6 +2536,8 @@ const state = {
   mechSpecialEquipmentSelections: new Set(),
   mechSpecialFeatureCache: new Map(),
   mechQuirkFilterMode: "any",
+  mechFilterCombineOmnipods: false,
+  mechFilterQuery: null,
   mechQuirkFilterSelections: new Map(),
   mechQuirkFilterOptions: [],
   mechQuirkFilterSearch: "",
@@ -3507,6 +3517,12 @@ function mechSlotBadges(mech) {
   if (cached !== undefined) return cached;
 
   const build = buildFromLoadout(mech);
+  const html = slotBadgesForBuild(mech, build);
+  state.mechSlotBadgeCache.set(key, html);
+  return html;
+}
+
+function slotBadgesForBuild(mech, build) {
   const counts = hardpointCountsFromDefinition(effectiveDefinition(mech, build));
   const badges = HARDPOINT_ORDER
     .filter((type) => number(counts[type]) > 0)
@@ -3519,9 +3535,7 @@ function mechSlotBadges(mech) {
     badges.push(mechSlotBadge("masc", "MASC"));
   }
 
-  const html = badges.join("");
-  state.mechSlotBadgeCache.set(key, html);
-  return html;
+  return badges.join("");
 }
 
 function stockHardpointTypes(mech) {
@@ -3542,11 +3556,6 @@ function hardpointTypeBadges(types) {
       </span>
     `)
     .join("");
-}
-
-function mechListQuirkValues(mech, applyQuirks = state.infoApplyQuirks) {
-  if (!applyQuirks) return {};
-  return effectiveQuirkValues(mech, buildFromLoadout(mech));
 }
 
 function durabilityTotalForScope(rows, scope) {
@@ -3571,12 +3580,14 @@ function durabilityTotalsByScope(armorRows, structureRows, combinedRows) {
   );
 }
 
-function mechListSummary(mech, applyQuirks = state.infoApplyQuirks) {
+function mechListSummary(mech, applyQuirks = state.infoApplyQuirks, match = null) {
   const key = `${mech.id}:${applyQuirks ? 1 : 0}`;
-  const cached = state.mechListSummaryCache.get(key);
+  const cache = match ? (match.summaries ??= new Map()) : state.mechListSummaryCache;
+  const cached = cache.get(key);
   if (cached) return cached;
 
-  const values = mechListQuirkValues(mech, applyQuirks);
+  const build = match?.build || buildFromLoadout(mech);
+  const values = applyQuirks ? effectiveQuirkValues(mech, build) : {};
   const baseArmorRows = armorInfoRows({}, mech);
   const baseStructureRows = structureInfoRows({}, mech);
   const baseCombinedRows = combinedDurabilityRows(baseArmorRows, baseStructureRows);
@@ -3584,7 +3595,6 @@ function mechListSummary(mech, applyQuirks = state.infoApplyQuirks) {
   const structureRows = structureInfoRows(values, mech);
   const combinedRows = combinedDurabilityRows(armorRows, structureRows);
   const baseMovement = movementInfo({}, mech);
-  const build = buildFromLoadout(mech);
   const quirks = effectiveQuirks(mech, build);
   const summary = {
     stats: currentDefinition(mech).stats || {},
@@ -3598,7 +3608,7 @@ function mechListSummary(mech, applyQuirks = state.infoApplyQuirks) {
     baseMovement,
     movement: movementInfo(values, mech),
   };
-  state.mechListSummaryCache.set(key, summary);
+  cache.set(key, summary);
   return summary;
 }
 
@@ -3872,15 +3882,17 @@ function normalizeRearArmor(build, mech, loadout = loadoutForMech(mech)) {
   return rearArmor;
 }
 
-function buildFromLoadout(mech) {
+function buildFromLoadout(mech, podCombination = null) {
   const loadout = loadoutForMech(mech);
   const components = {};
   for (const name of COMPONENT_ORDER) {
     const component = loadout.components?.[name] || {};
+    const selectedPod = name === "centre_torso" ? component.omnipod : podCombination?.[name] ?? component.omnipod;
     components[name] = {
       armor: number(component.armor),
-      omnipod: omnipodId(component.omnipod),
-      items: (component.items || []).map((entry) => ({ ...entry })),
+      omnipod: omnipodId(selectedPod),
+      // Auto-fit starts empty before actuator and engine heat sink normalization.
+      items: podCombination ? [] : (component.items || []).map((entry) => ({ ...entry })),
     };
   }
   const rearArmor = Object.fromEntries(
@@ -4055,8 +4067,8 @@ function savedInitialFittingPreferences() {
   }
 }
 
-function buildForMechSelection(mech) {
-  const build = buildFromLoadout(mech);
+function buildForMechSelection(mech, podCombination = null) {
+  const build = buildFromLoadout(mech, podCombination);
   const preferences = state.initialFittingPreferences;
   if (globalThis.__MWOLAB_MOBILE__ || preferences.mode !== "strip") return build;
   stripBuildEquipment(build);
@@ -5992,8 +6004,12 @@ function quirkReductionMax(quirks, predicate) {
   }, 0);
 }
 
+function isJamChanceQuirk(name) {
+  return name.includes("jamchance") && name.endsWith("_multiplier");
+}
+
 function jamChanceSummaryMax(quirks) {
-  return quirkReductionMax(quirks, (name) => name.includes("jamchance") && name.endsWith("_multiplier"));
+  return quirkReductionMax(quirks, isJamChanceQuirk);
 }
 
 function jamDurationSummaryMax(quirks) {
@@ -6242,8 +6258,7 @@ function compareBuildForMech(mech) {
   return loadBuild(mech);
 }
 
-function infoDataForMech(mech, applyQuirks = state.infoApplyQuirks) {
-  const build = compareBuildForMech(mech);
+function infoDataForMech(mech, applyQuirks = state.infoApplyQuirks, build = compareBuildForMech(mech)) {
   const values = applyQuirks ? effectiveQuirkValues(mech, build) : {};
   const armorRows = armorInfoRows(values, mech);
   const structureRows = structureInfoRows(values, mech);
@@ -7618,9 +7633,12 @@ function renderSummary(calc = state.selectedMech && state.currentBuild ? calcula
     .join("");
 }
 
+function mechListSearchText(id = "mech-search") {
+  return String($(id)?.value || "").trim().toLowerCase();
+}
+
 function filteredMechsForCompactList() {
-  const search = String($("mechlab-compact-search")?.value || "").trim().toLowerCase();
-  return state.mechs.filter((mech) => mechMatchesListFilters(mech, search));
+  return filterMechsBySearch(mechListSearchText("mechlab-compact-search"));
 }
 
 function normalizedMechVariantType(mech) {
@@ -7654,26 +7672,37 @@ function initializeMechTypeFilters() {
 
 function initializeMechQuirkFilters() {
   const options = new Map();
+  function addOption(quirk, podOnly) {
+    const key = String(quirk.name || "").trim().toLowerCase();
+    if (key && !options.has(key)) {
+      options.set(key, {
+        key,
+        label: String(quirk.display_name || quirk.name).trim() || quirk.name,
+        name: quirk.name,
+        display_name: quirk.display_name || quirk.name,
+        unit: key.endsWith("_multiplier") ? "%" : "",
+        podOnly,
+      });
+    }
+    return key;
+  }
+  state.mechFilterQuery = null;
   state.mechQuirkValuesCache.clear();
   state.mechs.forEach((mech) => {
     const quirks = effectiveQuirks(mech, buildFromLoadout(mech));
     const values = new Map();
     quirks.forEach((quirk) => {
-      const key = String(quirk.name || "").trim().toLowerCase();
-      if (!key) return;
-      values.set(key, number(quirk.value));
-      if (!options.has(key)) {
-        options.set(key, {
-          key,
-          label: String(quirk.display_name || quirk.name).trim() || quirk.name,
-          name: quirk.name,
-          display_name: quirk.display_name || quirk.name,
-          unit: key.endsWith("_multiplier") ? "%" : "",
-        });
-      }
+      const key = addOption(quirk, false);
+      if (key) values.set(key, number(quirk.value));
     });
     state.mechQuirkValuesCache.set(String(mech.id), values);
   });
+  for (const pod of Object.values(state.omnipods)) {
+    for (const quirk of pod.quirks || []) addOption(quirk, true);
+    for (const bonus of pod.set_bonuses || []) {
+      for (const quirk of bonus.quirks || []) addOption(quirk, true);
+    }
+  }
   state.mechQuirkFilterOptions = sortQuirksForDisplay(Array.from(options.values()));
 }
 
@@ -7751,16 +7780,6 @@ function mechMatchesHardpointFilters(mech) {
         >= number(state.mechHardpointFilters[type].minimums[location.key])
     ));
   });
-}
-
-function specialFeatureFixedItems(mech, build) {
-  const definition = effectiveDefinition(mech, build);
-  const ids = new Set();
-  Object.values(definition.components || {}).forEach((component) => {
-    [...(component.internals || []), ...(component.fixed || [])]
-      .forEach((itemId) => ids.add(String(itemId)));
-  });
-  return Array.from(ids, (itemId) => itemById(itemId)).filter(Boolean);
 }
 
 function specialFeatureItemKey(item) {
@@ -7896,41 +7915,37 @@ function weaponDoorTooltipHtml(componentName) {
   `;
 }
 
-function mechSpecialFeatures(mech) {
-  const key = String(mech?.id || "");
-  if (!key) return new Set();
-  const cached = state.mechSpecialFeatureCache.get(key);
-  if (cached) return cached;
+// Keep the signed thresholds used by both stock builds and the pod search in raw quirk units.
+const SPECIAL_FEATURE_QUIRKS = {
+  "fall-resistant": { name: "falldamage_multiplier", direction: -1, minimum: 0.5 },
+  "crit-immune": { name: "critchance_receiving_multiplier", direction: -1, minimum: 1 },
+  "ecm-undetectable": { name: "ecmtargetrangereduction_multiplier", direction: 1, minimum: 0.25 },
+  "laser-heat-sinks": { name: "externalheat_multiplier", direction: -1, minimum: 1 },
+};
 
+function specialFeatureQuirkRules(feature, names) {
+  if (feature === "jam-immune") {
+    return Array.from(names).filter(isJamChanceQuirk).map((name) => ({ name, direction: -1, minimum: 1 }));
+  }
+  return SPECIAL_FEATURE_QUIRKS[feature] ? [SPECIAL_FEATURE_QUIRKS[feature]] : [];
+}
+
+function chassisSpecialFeatures(mech) {
   const features = new Set();
-  const build = buildFromLoadout(mech);
-  const quirks = effectiveQuirks(mech, build);
-  const fixedItems = specialFeatureFixedItems(mech, build);
-  const fixedItemKeys = fixedItems.map(specialFeatureItemKey);
-  const activeDefinition = effectiveDefinition(mech, build);
-
-  if (
-    state.shakeDampingMechIds.has(key)
-    || state.shakeDampingMechNames.has(normalizeLookupKey(mech.name))
-  ) {
+  if (state.shakeDampingMechIds.has(String(mech.id)) || state.shakeDampingMechNames.has(normalizeLookupKey(mech.name))) {
     features.add("no-jump-shake");
   }
-  if (jamChanceSummaryMax(quirks) >= 1) features.add("jam-immune");
-  if (quirks.some((quirk) => (
-    String(quirk.name || "").toLowerCase() === "falldamage_multiplier"
-    && Math.max(0, -number(quirk.value)) >= 0.5
-  ))) {
-    features.add("fall-resistant");
-  }
-  if (durabilityQuirkSummaryValues(quirks).critPrevention >= 1) {
-    features.add("crit-immune");
-  }
-  // ECM 타겟 거리 감소 쿼크 합계가 25% 이상이면 ECM 스킬 강화 시 적에게 감지되지 않는다.
-  if (quirks
-    .filter((quirk) => String(quirk.name || "").toLowerCase() === "ecmtargetrangereduction_multiplier")
-    .reduce((sum, quirk) => sum + number(quirk.value), 0) >= 0.25) {
-    features.add("ecm-undetectable");
-  }
+  if (improvedJumpJetChassis().has(normalizeLookupKey(mech.chassis))) features.add("improved-jump-jets");
+  return features;
+}
+
+function componentSpecialFeatures(mech, build, name, omni) {
+  const features = new Set();
+  const base = currentDefinition(mech).components?.[name];
+  if (!base) return features;
+  const definition = effectiveComponentDefinition(mech, build, name);
+  const fixedItems = [...definition.internals, ...definition.fixed].map(itemById).filter(Boolean);
+  const fixedItemKeys = fixedItems.map(specialFeatureItemKey);
   if (fixedItemKeys.some((itemKey) => itemKey.includes("compactgyro"))) {
     features.add("compact-gyro");
   }
@@ -7942,27 +7957,6 @@ function mechSpecialFeatures(mech) {
   }
   if (fixedItemKeys.some((itemKey) => itemKey.includes("compactcockpit"))) {
     features.add("compact-cockpit");
-  }
-  // 토글 해제 상태가 아니라 차체와 기본 옵니포드 원본 internals에 액추에이터가 있는지로 판별한다.
-  const armActuatorInternals = ["right_arm", "left_arm"]
-    .filter((component) => currentDefinition(mech).components?.[component])
-    .map((component) => new Set([
-      ...(currentDefinition(mech).components[component].internals || []),
-      ...(hasFixedOmnipods(mech)
-        ? omnipodDefinition(podById(build.components?.[component]?.omnipod)).internals
-        : []),
-    ].map(Number)));
-  if (armActuatorInternals.some((internals) => !internals.has(UPPER_ARM_ACTUATOR_ID))) {
-    features.add("no-arm-actuators");
-  }
-  if (armActuatorInternals.some((internals) => !internals.has(LOWER_ARM_ACTUATOR_ID))) {
-    features.add("no-lower-arm-actuators");
-  }
-  if (quirks.some((quirk) => (
-    String(quirk.name || "").toLowerCase() === "externalheat_multiplier"
-    && Math.max(0, -number(quirk.value)) >= 1
-  ))) {
-    features.add("laser-heat-sinks");
   }
   if (fixedItemKeys.some((itemKey) => itemKey.includes("cyclopssensors") || itemKey.includes("tacticonb2000"))) {
     features.add("tacticon-b2000");
@@ -7990,9 +7984,6 @@ function mechSpecialFeatures(mech) {
   ))) {
     features.add("special-weapon");
   }
-  if (improvedJumpJetChassis().has(normalizeLookupKey(mech.chassis))) {
-    features.add("improved-jump-jets");
-  }
   if (fixedItems.some((item) => item.item_type === "jumpjet" && specialFeatureItemKey(item).includes("partialwing"))) {
     features.add("partial-wing");
   }
@@ -8003,14 +7994,36 @@ function mechSpecialFeatures(mech) {
   ))) {
     features.add("special-target-computer");
   }
-  // 옵니멕은 기본 로드아웃의 장착 무장으로 도어가 실제 적용되는 변형만 포함한다.
-  const hasWeaponDoor = hasFixedOmnipods(mech)
-    ? COMPONENT_ORDER.some((component) => componentWeaponDoorStatus(mech, build, component)?.active)
-    : hasDamageReducingWeaponDoor(activeDefinition);
-  if (hasWeaponDoor) {
-    features.add("weapon-door");
+  if (name === "left_arm" || name === "right_arm") {
+    // The filter examines the physical internals even when an actuator is switched off.
+    const pod = omni ? podById(build.components[name]?.omnipod) : null;
+    const ids = new Set([...(base.internals || []), ...(pod?.internals || [])].map(Number));
+    if (!ids.has(UPPER_ARM_ACTUATOR_ID)) features.add("no-arm-actuators");
+    if (!ids.has(LOWER_ARM_ACTUATOR_ID)) features.add("no-lower-arm-actuators");
   }
+  const doorActive = omni
+    ? componentWeaponDoorStatus(mech, build, name)?.active
+    : definition.hardpoints.some((hp) => damageReducingWeaponDoors(hp).length);
+  if (doorActive) features.add("weapon-door");
+  return features;
+}
 
+function mechSpecialFeatures(mech) {
+  const key = String(mech?.id || "");
+  if (!key) return new Set();
+  if (state.mechSpecialFeatureCache.has(key)) return state.mechSpecialFeatureCache.get(key);
+  const build = buildFromLoadout(mech);
+  const features = chassisSpecialFeatures(mech);
+  const values = new Map(effectiveQuirks(mech, build).map((quirk) => [quirk.name, quirk.value]));
+  for (const feature of ["jam-immune", ...Object.keys(SPECIAL_FEATURE_QUIRKS)]) {
+    if (specialFeatureQuirkRules(feature, values.keys()).some((rule) => values.get(rule.name) * rule.direction >= rule.minimum)) {
+      features.add(feature);
+    }
+  }
+  const omni = hasFixedOmnipods(mech);
+  for (const part of Object.keys(currentDefinition(mech).components || {})) {
+    for (const feature of componentSpecialFeatures(mech, build, part, omni)) features.add(feature);
+  }
   state.mechSpecialFeatureCache.set(key, features);
   return features;
 }
@@ -8025,22 +8038,144 @@ function mechMatchesSpecialFeatureFilters(mech) {
   return selectedFeatures.some((feature) => features.has(feature));
 }
 
-function mechMatchesQuirkFilters(mech) {
-  const selections = Array.from(state.mechQuirkFilterSelections.entries());
-  if (selections.length === 0) return true;
-  const values = mechQuirkValues(mech);
-  const matches = ([quirk, minimum]) => {
-    if (!values.has(quirk)) return false;
-    if (minimum === null) return true;
-    const magnitude = quirkFilterMagnitude(quirk, values.get(quirk));
-    return magnitude !== null && magnitude >= minimum;
-  };
-  return state.mechQuirkFilterMode === "all"
-    ? selections.every(matches)
-    : selections.some(matches);
+function currentMechFilterQuery() {
+  const selections = Array.from(state.mechQuirkFilterSelections);
+  const mode = state.mechQuirkFilterMode;
+  const includePods = state.mechFilterCombineOmnipods;
+  const hardpoints = [];
+  for (const type of MECH_HARDPOINT_FILTER_ORDER) {
+    const filter = state.mechHardpointFilters[type];
+    if (!filter.enabled) continue;
+    for (const [location, minimum] of Object.entries(filter.minimums)) {
+      if (minimum > 0 && (location === "total" || !MECH_HARDPOINT_FILTER_TOTAL_ONLY_TYPES.has(type))) {
+        hardpoints.push({ type, location, minimum });
+      }
+    }
+  }
+  const special = [...state.mechSpecialTraitSelections, ...state.mechSpecialEquipmentSelections];
+  const key = JSON.stringify([selections, mode, includePods, hardpoints, special]);
+  if (state.mechFilterQuery?.key !== key) {
+    state.mechFilterQuery = { key, selections, mode, includePods, hardpoints, special, results: new Map() };
+  }
+  return state.mechFilterQuery;
 }
 
-function mechMatchesListFilters(mech, search = "") {
+function stockMatchesBuildFilters(mech, query) {
+  if (!mechMatchesHardpointFilters(mech) || !mechMatchesSpecialFeatureFilters(mech)) return false;
+  if (!query.selections.length) return true;
+  const values = mechQuirkValues(mech);
+  const matches = ([name, minimum]) => meetsQuirkMinimum(name, values.get(name), minimum);
+  return query.mode === "all" ? query.selections.every(matches) : query.selections.some(matches);
+}
+
+function findFilteredPodCombination(mech, ct, stock, query) {
+  const definition = currentDefinition(mech);
+  const stats = definition.stats || {};
+  const quirks = query.selections.map(([name, minimum]) => ({ name, minimum }));
+  const groups = [];
+  if (quirks.length) groups.push(...(query.mode === "all" ? quirks.map((rule) => [rule]) : [quirks]));
+  const mounts = [];
+  for (const filter of query.hardpoints) {
+    const { type, location, minimum } = filter;
+    if (type === "masc") {
+      const capacity = number(stats.CanEquipMASC) > 0 || number(stats.CanEquipMasc) > 0 ? 1 : 0;
+      if (capacity < minimum) return null;
+    } else if (type === "jumpjet") {
+      // maximumJumpJets adds the nonnegative net slot quirk to the chassis limit.
+      const needed = minimum - number(stats.MaxJumpJets);
+      if (needed > 0) groups.push([{ name: "jumpjetslots_additive", direction: 1, minimum: needed }]);
+    } else {
+      const name = `hardpoint:${type}:${location}`;
+      mounts.push({ type, location, name });
+      groups.push([{ name, direction: 1, minimum }]);
+    }
+  }
+  const componentFeatures = new Set();
+  const chassisFeatures = query.special.length ? chassisSpecialFeatures(mech) : null;
+  if (chassisFeatures && !query.special.some((feature) => chassisFeatures.has(feature))) {
+    const alternatives = [];
+    for (const feature of query.special) {
+      if (feature === "no-jump-shake" || feature === "improved-jump-jets") continue;
+      if (feature === "jam-immune") {
+        // A jam reduction is tested for each distinct quirk name after stacking its sources.
+        if (!query.podJamNames) {
+          query.podJamNames = new Set();
+          const collect = (terms) => {
+            for (const term of terms || []) {
+              const name = normalizeQuirkName(term.name);
+              if (isJamChanceQuirk(name)) query.podJamNames.add(name);
+            }
+          };
+          for (const pod of Object.values(state.omnipods)) {
+            collect(pod.quirks);
+            for (const stage of pod.set_bonuses || []) collect(stage.quirks);
+          }
+        }
+        const names = new Set([...query.podJamNames, ...(definition.quirks || []).map((term) => normalizeQuirkName(term.name))]);
+        alternatives.push(...specialFeatureQuirkRules(feature, names));
+      } else if (SPECIAL_FEATURE_QUIRKS[feature]) {
+        alternatives.push(SPECIAL_FEATURE_QUIRKS[feature]);
+      } else {
+        componentFeatures.add(feature);
+      }
+    }
+    if (componentFeatures.size) alternatives.push({ name: "feature:component", minimum: null });
+    groups.push(alternatives);
+  }
+  function podTerms(pod) {
+    const terms = [];
+    if (mounts.length) {
+      const counts = hardpointCountsFromHardpoints(omnipodDefinition(pod).hardpoints);
+      for (const { type, location, name } of mounts) {
+        if (counts[type] && (location === "total" || location === pod.component)) terms.push({ name, value: counts[type] });
+      }
+    }
+    if (componentFeatures.size) {
+      // Removable equipment is empty in an automatic fitting. Fixed weapons can still activate a door.
+      const build = { components: { [pod.component]: { omnipod: pod.id, items: [] } } };
+      const features = componentSpecialFeatures(mech, build, pod.component, true);
+      if ([...componentFeatures].some((feature) => features.has(feature))) terms.push({ name: "feature:component", value: 1 });
+    }
+    return terms;
+  }
+  query.findPods ??= createOmnipodCombinationSearch(state.omnipods, COMPONENT_ORDER);
+  return query.findPods(ct, stock, groups, definition.quirks, podTerms);
+}
+
+function mechMatchesBuildFilters(mech, query = currentMechFilterQuery()) {
+  if (!query.includePods) return stockMatchesBuildFilters(mech, query);
+  if (query.results.has(mech.id)) return Boolean(query.results.get(mech.id));
+  let match = null;
+  if (stockMatchesBuildFilters(mech, query)) {
+    match = { pods: null };
+  } else {
+    const stock = loadoutForMech(mech).components;
+    const ct = podById(stock?.centre_torso?.omnipod);
+    if (ct) {
+      const pods = findFilteredPodCombination(mech, ct, stock, query);
+      if (pods) match = { pods };
+    }
+  }
+  query.results.set(mech.id, match);
+  return Boolean(match);
+}
+
+function filterMechsBySearch(search) {
+  const query = currentMechFilterQuery();
+  return state.mechs.filter((mech) => mechMatchesListFilters(mech, search, query));
+}
+
+function filteredOmnipodMatch(mech, search) {
+  if (!state.mechFilterCombineOmnipods || !hasFixedOmnipods(mech)) return null;
+  const query = currentMechFilterQuery();
+  return mechMatchesListFilters(mech, search, query) ? query.results.get(mech.id) : null;
+}
+
+function filteredOmnipodsForMech(mech, search = "") {
+  return filteredOmnipodMatch(mech, search)?.pods ?? null;
+}
+
+function mechMatchesListFilters(mech, search, query) {
   const selectedWeights = state.mechFilterWeightClasses;
   const weightFilterActive = selectedWeights.size > 0 && selectedWeights.size < 4;
   const matchesSearch = !search
@@ -8053,9 +8188,7 @@ function mechMatchesListFilters(mech, search = "") {
     && (state.mechFilterDesign === "all"
       || state.mechFilterDesign === (hasFixedOmnipods(mech) ? "omni" : "battle"))
     && mechMatchesTypeFilter(mech)
-    && mechMatchesHardpointFilters(mech)
-    && mechMatchesSpecialFeatureFilters(mech)
-    && mechMatchesQuirkFilters(mech);
+    && mechMatchesBuildFilters(mech, query);
 }
 
 function renderMechHardpointFilterControls() {
@@ -8128,6 +8261,10 @@ function renderMechFilterTabs() {
   $("mech-filter-basic-content").hidden = state.activeMechFilterTab !== "basic";
   $("mech-filter-special-content").hidden = state.activeMechFilterTab !== "special";
   $("mech-filter-quirks-content").hidden = state.activeMechFilterTab !== "quirks";
+  $("mech-filter-etc-content").hidden = state.activeMechFilterTab !== "etc";
+  const podButton = $("mech-filter-combine-omnipods");
+  podButton.classList.toggle("active", state.mechFilterCombineOmnipods);
+  podButton.setAttribute("aria-pressed", String(state.mechFilterCombineOmnipods));
 }
 
 function renderMechSpecialFeatureControls() {
@@ -8158,13 +8295,10 @@ function renderMechQuirkFilterControls() {
   $("clear-mech-quirk-filters").disabled = state.mechQuirkFilterSelections.size === 0;
   $("reset-mech-filters").disabled = mechFiltersAtDefault();
   const search = state.mechQuirkFilterSearch.trim().toLowerCase();
-  const visibleOptions = search
-    ? state.mechQuirkFilterOptions.filter((option) => (
-      `${option.label} ${option.display_name} ${option.name} ${option.key}`
-        .toLowerCase()
-        .includes(search)
-    ))
-    : state.mechQuirkFilterOptions;
+  const visibleOptions = state.mechQuirkFilterOptions.filter((option) => (
+    (!option.podOnly || state.mechFilterCombineOmnipods || state.mechQuirkFilterSelections.has(option.key))
+    && (!search || `${option.label} ${option.display_name} ${option.name} ${option.key}`.toLowerCase().includes(search))
+  ));
   $("mech-filter-quirk-empty").hidden = !search || visibleOptions.length > 0;
   const renderedKeys = Array.from(
     options.querySelectorAll("[data-mech-quirk-filter]"),
@@ -8215,7 +8349,7 @@ function renderMechFilterControls() {
   const overlayOpen = !$("mech-filter-overlay").hidden;
   const weightFilterActive = state.mechFilterWeightClasses.size > 0
     && state.mechFilterWeightClasses.size < 4;
-  const filterActive = Boolean(state.mechFilterFaction)
+  const filterActive = state.mechFilterCombineOmnipods || Boolean(state.mechFilterFaction)
     || weightFilterActive
     || state.mechFilterDesign !== "all"
     || !state.mechFilterAllTypes
@@ -8390,6 +8524,7 @@ function renderMechlabCompactList() {
 }
 
 function renderMechList() {
+  hideOmnipodFitNotice();
   renderMechFilterControls();
   renderMechSortControls();
   const filtered = filteredMechsForList();
@@ -8716,7 +8851,8 @@ function renderMechBrowserPreview() {
     return;
   }
 
-  const data = infoDataForMech(mech, true);
+  const match = filteredOmnipodMatch(mech, mechListSearchText());
+  const data = infoDataForMech(mech, true, match ? buildForMechSelection(mech, match.pods) : undefined);
   const movement = data.movement;
   const stats = data.stats || {};
   setMechBrowserPreviewContent(content, `
@@ -11658,8 +11794,7 @@ function setSimulationGroupHeld(group, held) {
 }
 
 function filteredMechsForList() {
-  const search = $("mech-search").value.trim().toLowerCase();
-  return state.mechs.filter((mech) => mechMatchesListFilters(mech, search));
+  return filterMechsBySearch(mechListSearchText());
 }
 
 function activeChassisForList() {
@@ -11775,7 +11910,16 @@ function renderSmallChassisGroup(group, activeChassis, compactActions = false) {
   `;
 }
 
+function matchedPodListEntry(mech) {
+  const match = state.mechFilterQuery?.results.get(mech.id);
+  if (!state.mechFilterCombineOmnipods || !match?.pods) return null;
+  match.build ??= buildFromLoadout(mech, match.pods);
+  match.badges ??= slotBadgesForBuild(mech, match.build);
+  return match;
+}
+
 function renderVariantRow(mech, compactActions = false) {
+  const match = matchedPodListEntry(mech);
   const isSelected = state.compareMode
     ? state.compareMechIds.some((id) => String(id) === String(mech.id))
     : state.selectedMech?.id === mech.id;
@@ -11785,7 +11929,7 @@ function renderVariantRow(mech, compactActions = false) {
     <span class="row-title">
       <span class="mech-title-main">${omnipodIcon(mech)}<strong>${escapeHtml(mechName)}</strong></span>
     </span>
-    <span class="badge-line mech-slot-tags">${mechSlotBadges(mech)}</span>
+    <span class="badge-line mech-slot-tags">${match?.badges ?? mechSlotBadges(mech)}</span>
   `;
   if (compactActions) {
     const atLimit = state.mechlabTabs.length >= MAX_MECHLAB_FITTING_TABS;
@@ -11830,7 +11974,8 @@ function renderLargeChassisGroup(group, activeChassis) {
 }
 
 function renderMechCard(mech) {
-  const data = mechListSummary(mech);
+  const match = matchedPodListEntry(mech);
+  const data = mechListSummary(mech, state.infoApplyQuirks, match);
   const selected = state.compareMode
     ? state.compareMechIds.some((id) => String(id) === String(mech.id))
     : state.selectedMech?.id === mech.id;
@@ -11853,7 +11998,7 @@ function renderMechCard(mech) {
         <span><span>${t("info.acceleration")}/${t("info.deceleration")}</span><strong><span class="${accelerationBoosted ? "boosted" : ""}">${formatInfoNumber(data.movement.acceleration, 0)}</span> / <span class="${decelerationBoosted ? "boosted" : ""}">${formatInfoNumber(data.movement.deceleration, 0)}</span></strong></span>
         <span><span>${t("info.turnSpeed")}</span><strong class="${turnBoosted ? "boosted" : ""}">${formatInfoNumber(data.movement.turnSpeed, 0)}</strong></span>
       </span>
-      <span class="badge-line mech-slot-tags">${mechSlotBadges(mech)}</span>
+      <span class="badge-line mech-slot-tags">${match?.badges ?? mechSlotBadges(mech)}</span>
     </button>
   `;
 }
@@ -13952,6 +14097,7 @@ function renderSelectionPrompt() {
 }
 
 function renderAll() {
+  hideOmnipodFitNotice();
   if (state.activeMainTab === "equipment-info") {
     renderEquipmentInfo();
     return;
@@ -13994,6 +14140,9 @@ function selectMechBrowserCandidate(id) {
   if (state.selectedChassis) state.expandedChassis.add(state.selectedChassis);
   syncMechListActiveStates();
   renderMechBrowserPreview();
+  if (filteredOmnipodsForMech(mech, mechListSearchText())) {
+    showOmnipodFitNotice();
+  }
 }
 
 function setMechlabFitting(mech, build, mode = "replace") {
@@ -14041,7 +14190,7 @@ function closeMechlabTab(tabId) {
   requestAnimationFrame(() => $("mechlab-fitting-tab-list").querySelector('[aria-selected="true"]')?.focus());
 }
 
-function selectMech(id, { historyMode = "push", enterFitting = true, mechlabMode = null } = {}) {
+function selectMech(id, { historyMode = "push", enterFitting = true, mechlabMode = null, podCombination = null } = {}) {
   const nextMech = mechById(id) || state.mechs[0];
   if (!nextMech) return;
   const wasMechlabBrowsing = state.activeMainTab === "mechlab" && state.mechlabBrowseMode;
@@ -14057,7 +14206,8 @@ function selectMech(id, { historyMode = "push", enterFitting = true, mechlabMode
       && String(state.selectedMech?.id || "") === String(nextMech.id)
       && state.currentBuild;
     const mode = mechlabMode || (wasMechlabBrowsing ? state.mechlabBrowseIntent : "replace");
-    const tab = setMechlabFitting(nextMech, preserveCurrentBuild ? state.currentBuild : buildForMechSelection(nextMech), mode);
+    const build = preserveCurrentBuild ? state.currentBuild : buildForMechSelection(nextMech, podCombination);
+    const tab = setMechlabFitting(nextMech, build, mode);
     if (!tab) return;
     if (historyMode !== "none") {
       updateMechNavigation("mech", nextMech.id, historyMode, tab.id);
@@ -14065,6 +14215,7 @@ function selectMech(id, { historyMode = "push", enterFitting = true, mechlabMode
     renderAll();
     document.querySelector(".tab-content").scrollTop = 0;
     requestAnimationFrame(updateMechlabScale);
+    if (podCombination && !preserveCurrentBuild) showOmnipodFitNotice();
     return;
   }
 
@@ -14202,15 +14353,17 @@ async function initializeMechNavigation() {
   await applyMechNavigationFromLocation();
 }
 
-function openMechFitting(id, { mechlabMode = null } = {}) {
-  if (!mechById(id)) return;
+function openMechFitting(id, { mechlabMode = null, fromFilterList = false, search = "" } = {}) {
+  const mech = mechById(id);
+  if (!mech) return;
+  const podCombination = fromFilterList ? filteredOmnipodsForMech(mech, search) : null;
   const mode = mechlabFittingTargetMode(mechlabMode || (
     state.activeMainTab === "mechlab" && state.mechlabBrowseMode
       ? state.mechlabBrowseIntent
       : "replace"
   ));
   if (state.activeMainTab !== "mechlab") setMainTab("mechlab");
-  selectMech(id, { mechlabMode: mode });
+  selectMech(id, { mechlabMode: mode, podCombination });
 }
 
 function setLoadoutCodeStatus(message = "", tone = "") {
@@ -15222,7 +15375,7 @@ function setMechHardpointFilterMinimum(type, location, value) {
 }
 
 function setMechFilterTab(tab) {
-  if (tab !== "basic" && tab !== "special" && tab !== "quirks") return;
+  if (!["basic", "special", "quirks", "etc"].includes(tab)) return;
   state.activeMechFilterTab = tab;
   renderMechFilterControls();
 }
@@ -15282,6 +15435,7 @@ function mechFiltersAtDefault() {
     && state.mechSpecialTraitSelections.size === 0
     && state.mechSpecialEquipmentSelections.size === 0
     && state.mechQuirkFilterMode === "any"
+    && !state.mechFilterCombineOmnipods
     && state.mechQuirkFilterSelections.size === 0
     && !state.mechQuirkFilterSearch;
 }
@@ -15299,6 +15453,7 @@ function resetMechFilters({ render = true } = {}) {
   state.mechSpecialTraitSelections.clear();
   state.mechSpecialEquipmentSelections.clear();
   state.mechQuirkFilterMode = "any";
+  state.mechFilterCombineOmnipods = false;
   state.mechQuirkFilterSelections.clear();
   state.mechQuirkFilterSearch = "";
   if (render) renderMechList();
@@ -15708,6 +15863,20 @@ function selectItem(id) {
 }
 
 let activeEquipmentTooltipTarget = null;
+let omnipodFitNoticeTimer = null;
+
+function hideOmnipodFitNotice() {
+  if (omnipodFitNoticeTimer === null) return;
+  window.clearTimeout(omnipodFitNoticeTimer);
+  omnipodFitNoticeTimer = null;
+  $("omnipod-fit-notice").hidden = true;
+}
+
+function showOmnipodFitNotice() {
+  window.clearTimeout(omnipodFitNoticeTimer);
+  $("omnipod-fit-notice").hidden = false;
+  omnipodFitNoticeTimer = window.setTimeout(hideOmnipodFitNotice, 5000);
+}
 
 function tooltipNumber(value, digits = 2, unit = "") {
   const numeric = Number(value);
@@ -17479,6 +17648,7 @@ function bindEvents() {
   window.addEventListener("resize", () => {
     if (activeEquipmentTooltipTarget) positionEquipmentTooltip();
   }, { passive: true });
+  document.addEventListener("click", hideOmnipodFitNotice, true);
   $("donate-link").addEventListener("click", openDonateDialog);
   $("close-donate").addEventListener("click", closeDonateDialog);
   $("donate-overlay").addEventListener("mousedown", (event) => {
@@ -17690,6 +17860,7 @@ function bindEvents() {
     renderSimulationGroupStatus();
   });
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") hideOmnipodFitNotice();
     if (event.key === "Escape" && mechlabVariantDialogTrigger) {
       event.preventDefault();
       closeMechlabVariantDialog({ restoreFocus: true });
@@ -17880,6 +18051,10 @@ function bindEvents() {
   });
   $("close-mech-filter-x").addEventListener("click", closeMechFilterDialog);
   $("close-mech-filter").addEventListener("click", closeMechFilterDialog);
+  $("mech-filter-combine-omnipods").addEventListener("click", () => {
+    state.mechFilterCombineOmnipods = !state.mechFilterCombineOmnipods;
+    renderMechList();
+  });
   $("mech-filter-quirk-search").addEventListener("input", (event) => {
     state.mechQuirkFilterSearch = event.currentTarget.value;
     renderMechQuirkFilterControls();
@@ -17992,11 +18167,11 @@ function bindEvents() {
     renderComparePanel();
   });
   $("fit-info-mech").addEventListener("click", () => {
-    if (state.selectedMech) openMechFitting(state.selectedMech.id);
+    if (state.selectedMech) openMechFitting(state.selectedMech.id, { fromFilterList: true, search: mechListSearchText() });
   });
   $("mech-browser-preview").addEventListener("click", (event) => {
     const button = event.target.closest("[data-fit-browser-mech]");
-    if (button) openMechFitting(button.dataset.fitBrowserMech);
+    if (button) openMechFitting(button.dataset.fitBrowserMech, { fromFilterList: true, search: mechListSearchText() });
   });
   // A drag that ends on the omnipod icon starts the range before the heading line, which adds a leading newline.
   $("mech-browser-preview").addEventListener("copy", (event) => {
@@ -18317,6 +18492,8 @@ function bindEvents() {
         toggleCompareMech(button.dataset.mech);
       } else if (state.activeMainTab === "mechlab" && state.mechlabBrowseMode) {
         selectMech(button.dataset.mech, { historyMode: "none", enterFitting: false });
+      } else if (state.activeMainTab === "mechlab") {
+        openMechFitting(button.dataset.mech, { fromFilterList: true });
       } else {
         selectMech(button.dataset.mech);
       }
@@ -18326,7 +18503,7 @@ function bindEvents() {
     const button = event.target.closest("[data-mech]");
     if (!button || state.compareMode) return;
     event.preventDefault();
-    openMechFitting(button.dataset.mech);
+    openMechFitting(button.dataset.mech, { fromFilterList: true });
   });
   $("mech-list").addEventListener("pointerover", (event) => {
     const button = event.target.closest("[data-mech]");
@@ -18354,7 +18531,7 @@ function bindEvents() {
     const addButton = event.target.closest("[data-add-compact-mech]");
     if (addButton) {
       if (!addButton.disabled && state.mechlabTabs.length < MAX_MECHLAB_FITTING_TABS) {
-        openMechFitting(addButton.dataset.addCompactMech, { mechlabMode: "add" });
+        openMechFitting(addButton.dataset.addCompactMech, { mechlabMode: "add", fromFilterList: true });
       }
       return;
     }
@@ -18369,7 +18546,7 @@ function bindEvents() {
     const button = event.target.closest("[data-mech]");
     if (button) {
       if (String(state.selectedMech?.id || "") === String(button.dataset.mech)) closeMechlabCompactList();
-      else selectMech(button.dataset.mech);
+      else openMechFitting(button.dataset.mech, { fromFilterList: true });
     }
   });
   $("item-list").addEventListener("click", (event) => {
@@ -19060,7 +19237,8 @@ if (globalThis.__MWOLAB_TEST__) {
     equipmentInfoEcmRow,
     omnipodTooltipHtml,
     renderMechBrowserFixedEquipment,
-    mechMatchesQuirkFilters,
+    mechMatchesBuildFilters,
+    filteredOmnipodsForMech,
     normalizeMechHardpointFilterMinimum,
     calculateBuild,
     renderComponent,

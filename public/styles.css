@@ -163,12 +163,17 @@ h3 {
   margin-left: 0;
 }
 
-.community-auth-status {
+.topbar-notices {
   position: absolute;
   z-index: 1600;
   top: calc(100% + 0.35rem);
   right: 0;
+  display: grid;
+  gap: 0.35rem;
   width: min(30rem, calc(100vw - 2rem));
+}
+
+.topbar-notice {
   padding: 0.65rem 0.75rem;
   border: 1px solid #8b4c43;
   border-radius: 4px;
@@ -179,7 +184,7 @@ h3 {
   line-height: 1.4;
 }
 
-.community-auth-status[hidden] {
+.topbar-notice[hidden] {
   display: none;
 }
 
@@ -5347,6 +5352,7 @@ body.ui-settings-open {
 
 .mech-filter-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
   padding-bottom: 0.15rem;
   border-bottom: 1px solid #385864;
@@ -5382,7 +5388,8 @@ body.ui-settings-open {
   display: none;
 }
 
-#mech-filter-quirks-content {
+#mech-filter-quirks-content,
+#mech-filter-etc-content {
   align-content: start;
 }
 
@@ -5447,7 +5454,7 @@ body.ui-settings-open {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.mech-quirk-filter-mode {
+.mech-quirk-toggle-options {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 

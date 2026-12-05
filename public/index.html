@@ -9,7 +9,7 @@
     <meta name="description" content="MWO MechLab and build planner for MechWarrior Online. Compare mechs, equipment, quirks, hardpoints, loadouts, damage, heat and mobility stats.">
     <meta name="robots" content="max-image-preview:none">
     <link rel="canonical" href="https://kmonkeyhead.github.io/mwolab/">
-  <link rel="stylesheet" href="styles.css?v=mech-design-filter">
+  <link rel="stylesheet" href="styles.css?v=omnipod-filter-stock-first">
   <link rel="stylesheet" href="skill-tree.css?v=20260920-4">
   </head>
   <body>
@@ -33,7 +33,10 @@
             <button id="community-logout" type="button" role="menuitem">로그아웃</button>
           </div>
           <a id="donate-link" class="donate-link" href="https://ko-fi.com/killkimno" target="_blank" rel="noopener noreferrer" aria-label="후원 방법 열기" data-i18n="donate.label" data-i18n-aria-label="donate.aria" aria-haspopup="dialog" aria-controls="donate-overlay">후원하기</a>
-          <span id="community-auth-status" class="community-auth-status" role="status" hidden></span>
+          <div class="topbar-notices">
+            <span id="community-auth-status" class="topbar-notice" role="status" hidden></span>
+            <span id="omnipod-fit-notice" class="topbar-notice" role="status" data-i18n="filters.omnipodWeaponsRemoved" hidden>필터 조건에 맞춰 옵니포드를 교체하고 탈착 가능한 무장을 모두 해제했습니다.</span>
+          </div>
         </div>
         <button id="help-link" class="help-link" type="button" aria-label="도움말 열기" data-i18n-aria-label="help.aria" aria-haspopup="dialog" aria-controls="help-overlay">?</button>
         <div class="language-switch" aria-label="언어 선택" data-i18n-aria-label="language.switcher">
@@ -407,6 +410,7 @@
           <button id="mech-filter-basic-tab" class="active" type="button" role="tab" aria-selected="true" aria-controls="mech-filter-basic-content" data-mech-filter-tab="basic" data-i18n="filters.basicTab">기본</button>
           <button id="mech-filter-special-tab" type="button" role="tab" aria-selected="false" aria-controls="mech-filter-special-content" data-mech-filter-tab="special" data-i18n="filters.specialFeaturesTab">특수기능</button>
           <button id="mech-filter-quirks-tab" type="button" role="tab" aria-selected="false" aria-controls="mech-filter-quirks-content" data-mech-filter-tab="quirks" data-i18n="filters.quirksTab">쿼크</button>
+          <button id="mech-filter-etc-tab" type="button" role="tab" aria-selected="false" aria-controls="mech-filter-etc-content" data-mech-filter-tab="etc">ETC</button>
         </div>
         <div id="mech-filter-basic-content" class="mech-filter-content" role="tabpanel" aria-labelledby="mech-filter-basic-tab">
           <section class="mech-filter-panel" aria-labelledby="mech-filter-basic-title">
@@ -503,7 +507,7 @@
         <div id="mech-filter-quirks-content" class="mech-filter-content" role="tabpanel" aria-labelledby="mech-filter-quirks-tab" hidden>
           <section class="mech-filter-panel" aria-labelledby="mech-filter-quirk-mode-title">
             <h3 id="mech-filter-quirk-mode-title" data-i18n="filters.quirkMatchMode">쿼크 포함 방식</h3>
-            <div class="mech-filter-options mech-quirk-filter-mode" role="group" aria-labelledby="mech-filter-quirk-mode-title">
+            <div class="mech-filter-options mech-quirk-toggle-options" role="group" aria-labelledby="mech-filter-quirk-mode-title">
               <button type="button" data-mech-quirk-mode="all" data-i18n="filters.matchAllQuirks">모두 포함</button>
               <button type="button" data-mech-quirk-mode="any" data-i18n="filters.matchAnyQuirk">하나라도 포함</button>
             </div>
@@ -525,6 +529,14 @@
             </div>
             <div id="mech-filter-quirk-options" class="mech-filter-options mech-quirk-filter-options" role="group" aria-labelledby="mech-filter-quirk-list-title"></div>
             <p id="mech-filter-quirk-empty" class="mech-filter-quirk-empty" role="status" hidden data-i18n="filters.noQuirkResults">일치하는 쿼크가 없습니다.</p>
+          </section>
+        </div>
+        <div id="mech-filter-etc-content" class="mech-filter-content" role="tabpanel" aria-labelledby="mech-filter-etc-tab" hidden>
+          <section class="mech-filter-panel" aria-labelledby="mech-filter-omnipods-title">
+            <h3 id="mech-filter-omnipods-title" data-i18n="filters.omnipods">옵니포드</h3>
+            <div class="mech-filter-options" role="group" aria-labelledby="mech-filter-omnipods-title">
+              <button type="button" id="mech-filter-combine-omnipods" aria-pressed="false" data-i18n="filters.includeOmnipodCombinations">필터 조건에 맞는 옵니포드 조합 설정</button>
+            </div>
           </section>
         </div>
         <div class="mech-filter-footer">
@@ -970,10 +982,10 @@
     <script src="mwo-codec.js"></script>
     <script src="mwo-skill-codec.js?v=20260920-1"></script>
     <script src="loadout-url-codec.js?v=20260901-1"></script>
-    <script src="quirk-calculations.js?v=20260728-1"></script>
+    <script src="quirk-calculations.js?v=omnipod-filter-stock-first"></script>
     <script src="skill-tree-topology.js?v=20260920-1"></script>
     <script src="skill-tree.js?v=20260920-6"></script>
-    <script src="app.js?v=mech-design-filter"></script>
+    <script src="app.js?v=omnipod-filter-stock-first"></script>
     <script type="module" src="firebase-community.js?v=20261125-1"></script>
     <!-- Cloudflare Web Analytics -->
     <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"371a16733dad455d9764c3fb51683381"}'></script>

@@ -415,6 +415,11 @@ test("필터 전체 초기화는 모든 탭의 멕 필터를 기본값으로 되
   assert.equal(filterApi.mechFiltersAtDefault(), true);
   assert.equal(filterApi.resetMechFilters({ render: false }), false);
 
+  state.mechFilterCombineOmnipods = true;
+  assert.equal(filterApi.mechFiltersAtDefault(), false);
+  assert.equal(filterApi.resetMechFilters({ render: false }), true);
+  assert.equal(state.mechFilterCombineOmnipods, false);
+
   state.mechFilterDesign = "omni";
   assert.equal(filterApi.mechFiltersAtDefault(), false);
   state.mechFilterFaction = "Clan";
@@ -675,7 +680,7 @@ test("개인설정은 프로필 왼쪽에 있고 새 선택에만 적용하며 I
   assert.match(app, /function setPersonalSettingsTab[\s\S]*data-personal-settings-panel/);
   assert.match(styles, /\.ui-settings-dialog \{[\s\S]*height: min\(42rem, calc\(100dvh - 2rem\)\)/);
   assert.match(styles, /\.initial-fitting-options input:checked \+ span/);
-  assert.match(app, /preserveCurrentBuild \? state.currentBuild : buildForMechSelection\(nextMech\)/);
+  assert.match(app, /preserveCurrentBuild \? state.currentBuild : buildForMechSelection\(nextMech, podCombination\)/);
   assert.match(app, /function loadBuild\(mech\) \{\s*return buildFromLoadout\(mech\)/);
   const imported = app.match(/function validateImportCodes\([\s\S]*?(?=\nfunction describeMwoCode)/)[0];
   assert.doesNotMatch(imported, /buildForMechSelection/);
@@ -773,21 +778,157 @@ test("쿼크 필터는 빈 수치를 보유 여부로, 입력 수치를 효과 �
       ["all_cooldown_multiplier", null],
       ["armorresist_all_additive", 12],
     ]);
-    assert.equal(api.mechMatchesQuirkFilters({ id: "filter-test" }), true);
+    assert.equal(api.mechMatchesBuildFilters({ id: "filter-test" }), true);
 
     api.state.mechQuirkFilterSelections.set("all_cooldown_multiplier", 15.00005);
-    assert.equal(api.mechMatchesQuirkFilters({ id: "filter-test" }), false);
+    assert.equal(api.mechMatchesBuildFilters({ id: "filter-test" }), false);
 
     api.state.mechQuirkFilterMode = "any";
-    assert.equal(api.mechMatchesQuirkFilters({ id: "filter-test" }), true);
+    assert.equal(api.mechMatchesBuildFilters({ id: "filter-test" }), true);
 
     api.state.mechQuirkFilterSelections = new Map([["missing_quirk_additive", null]]);
-    assert.equal(api.mechMatchesQuirkFilters({ id: "filter-test" }), false);
+    assert.equal(api.mechMatchesBuildFilters({ id: "filter-test" }), false);
   } finally {
     api.state.mechQuirkFilterMode = previousMode;
     api.state.mechQuirkFilterSelections = previousSelections;
     api.state.mechQuirkValuesCache = previousCache;
   }
+});
+
+test("옵니포드 필터는 고정 CT와 활성 세트 보너스를 포함한 한 빌드를 검색한다", () => {
+  const filter = loadMechLab();
+  const { state } = filter;
+  const mechs = require("../public/data/mechs.json");
+  state.loadouts = require("../public/data/loadouts.json");
+  state.omnipods = require("../public/data/omnipods.json");
+  function matches(name, selections, mode = "all") {
+    state.mechQuirkFilterMode = mode;
+    state.mechQuirkFilterSelections = new Map(selections);
+    return filter.mechMatchesBuildFilters(mechs.find((mech) => mech.name === name));
+  }
+  const ballisticVelocity = [["ballistic_velocity_multiplier", 30]];
+  assert.equal(matches("tbr-cc", ballisticVelocity), false);
+  state.mechFilterCombineOmnipods = true;
+  assert.equal(matches("tbr-cc", ballisticVelocity), true);
+
+  const leftArmChoices = [["all_velocity_multiplier", 10], ["ultraautocannon_jamchance_multiplier", 30]];
+  for (const condition of leftArmChoices) assert.equal(matches("kfx-prime", [condition]), true);
+  assert.equal(matches("kfx-prime", leftArmChoices), false);
+  assert.equal(matches("kfx-prime", leftArmChoices, "any"), true);
+  assert.equal(matches("kfx-prime", [leftArmChoices[0], ["ballistic_range_multiplier", 10]]), true);
+
+  const stackedRange = [["missile_range_multiplier", 30]];
+  assert.equal(matches("vpr-dilgd", stackedRange), true);
+  assert.equal(matches("vpr-prime", stackedRange), false);
+  assert.equal(matches("vpr-prime", [["missile_range_multiplier", 20]]), true);
+  state.mechFilterCombineOmnipods = false;
+  assert.equal(matches("vpr-prime", [["missile_range_multiplier", 20]]), false);
+});
+
+test("ETC 조합은 스톡을 우선하고 세 필터 그룹을 같은 포드에 적용한다", () => {
+  const api = loadMechLab();
+  const { state } = api;
+  state.mechs = require("../public/data/mechs.json");
+  state.loadouts = require("../public/data/loadouts.json");
+  state.omnipods = require("../public/data/omnipods.json");
+  state.equipment = require("../public/data/equipment.json");
+  state.mechFilterCombineOmnipods = true;
+  state.initialFittingPreferences.mode = "stock";
+  const mech = (name) => state.mechs.find((entry) => entry.name === name);
+  const pods = (name) => api.filteredOmnipodsForMech(mech(name));
+  const matches = (name) => api.mechMatchesBuildFilters(mech(name));
+  const ballistic = state.mechHardpointFilters.ballistic;
+  ballistic.enabled = true;
+  ballistic.minimums.right_arm = 1;
+  assert.ok(matches("tbr-cc"));
+  assert.equal(pods("tbr-cc"), null); // Its mixed stock loadout already satisfies the hardpoint.
+  assert.ok(api.buildForMechSelection(mech("tbr-cc"), pods("tbr-cc")).components.left_torso.items.length);
+
+  state.mechSpecialTraitSelections.add("jam-immune");
+  state.mechQuirkFilterSelections.set("ammocapacity_lightgauss_additive", 20);
+  assert.equal(pods("gtl-1o").right_arm, 31621);
+  state.mechQuirkFilterSelections = new Map([["internalresist_ra_additive", 5]]);
+  assert.equal(matches("gtl-1oc"), false);
+  state.mechSpecialTraitSelections.clear();
+  ballistic.enabled = false;
+  assert.equal(pods("gtl-1oc").right_arm, 31613);
+
+  state.mechQuirkFilterSelections.clear();
+  state.mechSpecialTraitSelections.add("weapon-door");
+  assert.ok(matches("tbr-prime"));
+  assert.equal(pods("tbr-prime"), null); // Stock launchers activate the doors.
+  const nagaPods = pods("nga-ii-prime");
+  assert.ok(nagaPods);
+  const nagaBuild = api.buildForMechSelection(mech("nga-ii-prime"), nagaPods);
+  assert.ok(Object.keys(nagaPods).some((part) => api.componentWeaponDoorStatus(mech("nga-ii-prime"), nagaBuild, part)?.active));
+  assert.ok(Object.values(nagaBuild.components).every((part) => !part.items.length));
+
+  state.mechSpecialTraitSelections.add("jam-immune");
+  state.mechQuirkFilterMode = "any";
+  state.mechQuirkFilterSelections = new Map([["all_jamchance_multiplier", 100], ["sensorrange_additive", 200]]);
+  assert.ok(matches("nga-prime"));
+  state.mechQuirkFilterSelections.set("sensorrange_additive", 9999);
+  assert.equal(matches("nga-prime"), false);
+
+  state.mechQuirkFilterSelections = new Map([["all_velocity_multiplier", 10]]);
+  state.mechSpecialTraitSelections.clear();
+  const energy = state.mechHardpointFilters.energy;
+  energy.enabled = true;
+  energy.minimums.left_arm = 1;
+  assert.equal(matches("kfx-prime"), false);
+  energy.enabled = false;
+  state.mechHardpointFilters.ecm.enabled = true;
+  assert.equal(pods("kfx-prime").left_arm, 31154);
+  state.mechFilterCombineOmnipods = false;
+  assert.equal(matches("kfx-prime"), false);
+  assert.equal(pods("kfx-prime"), null);
+});
+
+test("자동 포드 피팅은 검색한 조합을 장착하고 스톡 설정에서도 모든 탈착 장비를 비운다", () => {
+  const filter = loadMechLab();
+  const { state } = filter;
+  state.mechs = require("../public/data/mechs.json");
+  state.loadouts = require("../public/data/loadouts.json");
+  state.omnipods = require("../public/data/omnipods.json");
+  state.equipment = require("../public/data/equipment.json");
+  state.mechFilterCombineOmnipods = true;
+  state.initialFittingPreferences.mode = "stock";
+  function fit(name, selections, mode = "all") {
+    const mech = state.mechs.find((entry) => entry.name === name);
+    state.mechQuirkFilterSelections = new Map(selections);
+    state.mechQuirkFilterMode = mode;
+    const pods = filter.filteredOmnipodsForMech(mech);
+    assert.ok(pods);
+    const build = filter.buildForMechSelection(mech, pods);
+    const stock = state.loadouts[mech.stock_loadout].components;
+    assert.equal(Object.keys(pods).length, 8);
+    assert.equal(pods.centre_torso, stock.centre_torso.omnipod);
+    for (const [part, id] of Object.entries(pods)) {
+      assert.equal(state.omnipods[id].chassis, mech.chassis);
+      assert.equal(state.omnipods[id].component, part);
+      assert.equal(build.components[part].omnipod, id);
+      assert.equal(build.components[part].items.length, 0);
+      assert.equal(build.components[part].armor, stock[part].armor);
+    }
+    assert.equal(build.engineHeatSinks.length, 0);
+    const changed = Object.keys(pods).filter((part) => pods[part] !== stock[part].omnipod);
+    return { mech, pods, changed };
+  }
+
+  const timber = fit("tbr-cc", [["ballistic_velocity_multiplier", 30]]);
+  assert.deepEqual(timber.changed.sort(), ["left_torso", "right_torso"]);
+  assert.ok(Object.values(timber.pods).every((id) => state.omnipods[id].set === "tbr-c"));
+  const viper = fit("vpr-prime", [["missile_range_multiplier", 20]]);
+  assert.equal(viper.changed.length, 6);
+  assert.ok(viper.changed.every((part) => state.omnipods[viper.pods[part]].set === "vpr-dilgd"));
+  const kitFox = fit("kfx-prime", [["all_velocity_multiplier", 10]], "any");
+  assert.deepEqual(kitFox.changed, ["left_arm"]);
+  assert.equal(kitFox.pods.left_arm, 31154);
+  assert.equal(filter.filteredOmnipodsForMech(kitFox.mech), kitFox.pods);
+
+  state.mechFilterCombineOmnipods = false;
+  assert.equal(filter.filteredOmnipodsForMech(kitFox.mech), null);
+  assert.ok(filter.buildForMechSelection(kitFox.mech).components.left_arm.items.length > 0);
 });
 
 test("UM-AIV 계열의 고정 XL Gyro를 특수 장비로 판별한다", () => {

@@ -4,6 +4,53 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const quirks = require("../public/quirk-calculations.js");
 
+test("포드 조합은 부호 합산과 보유를 구분하고 같은 부위의 복수 SO8 후보도 검사한다", () => {
+  const components = ["centre_torso", "left_arm", "right_arm", "head", "left_torso", "right_torso", "left_leg", "right_leg"];
+  const term = (value) => ({ name: "Test_Additive", value });
+  const set_bonuses = [{ piece_count: 8, quirks: [term(-4)] }];
+  const pods = components.map((component, id) => ({
+    id: id + 1, chassis: "test", set: "full", component, quirks: [], set_bonuses,
+  }));
+  pods[1].quirks = [term(3)];
+  pods.push({ ...pods[1], id: 9, quirks: [term(7)] });
+  const matches = (selection, base = []) => {
+    const find = quirks.createOmnipodCombinationSearch(pods, components);
+    const [name, minimum] = selection;
+    return Boolean(find(pods[0], {}, [[{ name, minimum }]], base));
+  };
+  assert.equal(matches(["test_additive", 3]), true);
+  assert.equal(matches(["test_additive", 4]), false);
+  assert.equal(matches(["test_additive", 4], [term(1)]), true);
+  // Both legal totals are zero once the differing contribution is removed.
+  pods[1].quirks = pods.at(-1).quirks = [term(4)];
+  assert.equal(matches(["test_additive", null]), true);
+  assert.equal(matches(["test_additive", 0]), true);
+  assert.equal(matches(["test_additive", 0.1]), false);
+  assert.equal(matches(["absent_additive", 0]), false);
+});
+
+test("스톡 실패 후에는 8피스보다 적게 교체하는 해를 고른다", () => {
+  const parts = ["centre_torso", "head", "left_arm", "right_arm", "left_torso", "right_torso", "left_leg", "right_leg"];
+  const term = { name: "test_additive", value: 1 };
+  const pods = parts.map((component, index) => ({
+    id: index + 1, chassis: "test", component, set: "a", quirks: [],
+    set_bonuses: [{ piece_count: 8, quirks: [term] }],
+  }));
+  // Stock has two off-set arms. One alternative gives the requested value by itself.
+  const stock = Object.fromEntries(pods.map((pod) => [pod.component, { omnipod: pod.id }]));
+  for (const index of [2, 3]) {
+    const id = index + 10;
+    pods.push({ ...pods[index], id, set: "b", set_bonuses: [] });
+    stock[parts[index]].omnipod = id;
+  }
+  pods.push({ ...pods[2], id: 20, set: "c", quirks: [term], set_bonuses: [] });
+  const find = quirks.createOmnipodCombinationSearch(pods, parts);
+  const result = find(pods[0], stock, [[{ name: "test_additive", minimum: 1 }]], []);
+  assert.equal(result.left_arm, 20);
+  assert.equal(result.right_arm, stock.right_arm.omnipod);
+  assert.equal(parts.filter((part) => stock[part].omnipod !== result[part]).length, 1);
+});
+
 test("쿼크 이름과 +수치 공용 계산", async (t) => {
   await t.test("쿼크 이름을 공백·대소문자와 무관하게 정규화한다", () => {
     assert.equal(quirks.normalizeQuirkName("  Energy_Heat_Multiplier  "), "energy_heat_multiplier");
