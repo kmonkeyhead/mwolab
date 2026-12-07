@@ -288,6 +288,7 @@
             <tr><td>고정 장비</td><td>차체 또는 옵니포드 정의가 제공하여 사용자가 일반 장비처럼 제거할 수 없는 장비다. 출처를 보존해 하드포인트 점유 여부를 구분한다.</td></tr>
             <tr><td>쿼크 최종값</td><td>기본값에 적용 가능한 일반·계열·무기 전용 쿼크를 반영한 실제 표시·계산 값이다. 최종값과 기여도를 같이 보이면 최종값은 초록, 기여도는 노랑이다.</td></tr>
             <tr><td>DPH</td><td>Damage Per Heat. <code>damage / heat</code>로 계산하는 발열 1점당 피해량이다.</td></tr>
+            <tr><td>DPT</td><td>DPS Per Ton. <code>DPS / 톤수</code>로 계산하는 톤당 지속 화력이다. 무장 상세는 현재 빌드 총 톤수, 무장 정보 무기 표는 해당 무기 1개의 톤수로 나눈다.</td></tr>
             <tr><td>고스트 힛/HSL</td><td>같은 열 페널티 그룹을 동시 발사할 때 임계치를 넘으면 추가되는 발열과 그 임계치를 늦추는 Heat Scale Limit 보너스다.</td></tr>
           </tbody>
         </table>
@@ -424,7 +425,7 @@
           <tbody>
             <tr>
               <td>ALPHA / DPS / DPH / DPT / ATO</td>
-              <td><code class="formula">ALPHA = Σ 무기 1회 총피해</code><code class="formula">DPS = Σ(무기 피해 / 무기 사이클)</code><code class="formula">DPH = FIREPOWER / ALPHA HEAT</code><code class="formula">DPT = 거리 보정 FIREPOWER / 선택 무기의 실제 장착 톤수</code><code class="formula">알파 사이 냉각 = 냉각률 × 활성 무기 중 가장 긴 적용 쿨타임</code><code class="formula">ALPHA HEAT ≥ 최대 열용량이면 ATO = 최대 열용량 / ALPHA HEAT</code><code class="formula">그 외 순발열이 양수면 ATO = 1 + (최대 열용량 - ALPHA HEAT) / (ALPHA HEAT - 알파 사이 냉각)</code>순발열이 0 이하면 ATO는 무한대다. 발열이 0이면 DPH와 ATO를 표시하지 않는다.</td>
+              <td><code class="formula">ALPHA = Σ 무기 1회 총피해</code><code class="formula">DPS = Σ(무기 피해 / 무기 사이클)</code><code class="formula">DPH = FIREPOWER / ALPHA HEAT</code><code class="formula">무장 상세 DPT = 거리·발사 빈도 보정 DPS / 현재 빌드 총 톤수</code><code class="formula">무장 정보 DPT = 무기 DPS / 무기 stats.tons</code><code class="formula">알파 사이 냉각 = 냉각률 × 활성 무기 중 가장 긴 적용 쿨타임</code><code class="formula">ALPHA HEAT ≥ 최대 열용량이면 ATO = 최대 열용량 / ALPHA HEAT</code><code class="formula">그 외 순발열이 양수면 ATO = 1 + (최대 열용량 - ALPHA HEAT) / (ALPHA HEAT - 알파 사이 냉각)</code>순발열이 0 이하면 ATO는 무한대다. 발열이 0이면 DPH와 ATO를 표시하지 않는다.</td>
               <td>순간 화력, 지속 화력, 발열 효율, 중량 효율과 과열 전 연속 알파 횟수를 서로 대체하지 않는 별도 판단축으로 제공한다.</td>
             </tr>
             <tr>
@@ -781,6 +782,7 @@
 
         <h3>무장 정보</h3>
         <ul>
+          <li>무장 정보 탭의 무기 표는 HPS 다음 열에 DPT(<code>DPS / 무기 stats.tons</code>)를 표시하고, 톤수가 0 이하이면 <code>-</code>로 표시한다.</li>
           <li>그룹별 표에는 무기마다 각 동시 발사 수에서 생기는 추가 발열만 표시한다.</li>
           <li>그룹명은 IS MRM/SRM GROUP, IS ROTARY AC GROUP, IS LRM/THUNDERBOLD GROUP 등을 사용한다.</li>
           <li>공유 그룹이 없는 무기는 <strong>개별 그룹 - 개별 그룹으로 서로 영향 없음</strong>으로 표시한다.</li>
@@ -1075,6 +1077,7 @@
             <tr><td>2026-09-27</td><td>하드포인트 XML의 <code>WeaponDoorSet</code>을 하드포인트별 <code>weapon_doors</code>로 추출하고, 멕 필터 특수기능 특수 사항에 <code>웨펀도어</code>(데미지 감소 보유)를 추가. <code>closedDamageFactor</code> 1 미만만 포함하고 배율 1인 코디악은 제외</td></tr>
             <tr><td>2026-09-27</td><td>멕랩 부위 카드 제목 옆에 웨펀도어 방패 아이콘을 추가. 무기 <code>aliases</code>와 슬롯 <code>Attachment</code> 순서상 첫 일치 모델이 도어 <code>attachments</code>에 있는 무기가 부위에 하나라도 있으면 초록, 없으면 빨강으로 표시하고, 툴팁에 <code>데미지 N% 감소</code>와 미적용 시 적용 무장 목록을 표시. 추출기에 도어 <code>attachments</code>와 도어 하드포인트 <code>weapon_slot_attachments</code>를 추가</td></tr>
             <tr><td>2026-09-27</td><td>웨펀도어 특수 사항 필터에서 옵니멕은 기본 로드아웃 무장으로 도어가 실제 적용되는 변형만 포함하도록 변경. 도어 하드포인트를 가진 포드만 있고 기본 무장이 도어 모델을 쓰지 않는 TBR-S 등은 제외</td></tr>
+            <tr><td>2026-12-07</td><td>DPT를 FIREPOWER/톤수에서 DPS/톤수(톤당 지속 화력)로 변경. 무장 상세는 거리·발사 빈도 보정 DPS를 현재 빌드 총 톤수로 나누고, 무장 정보 탭 무기 표의 HPS 다음 열에 무기별 DPT(DPS / 무기 톤수)를 추가</td></tr>
           </tbody>
         </table>
       </section>

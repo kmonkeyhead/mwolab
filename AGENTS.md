@@ -49,6 +49,7 @@
 - Keep simulation controls and HUD placement close to the in-game layout when practical; otherwise prioritize clear sightlines, comfortable reach, and immediate readability.
 - Place elapsed time, total damage, DPS, and heat together immediately above the weapon firing controls.
 - DPH means damage per heat. Calculate it as damage divided by heat (`damage / heat`).
+- DPT means DPS per ton. Calculate it as DPS divided by tonnage (`dps / tons`), not alpha damage divided by tonnage. The weapon detail popup divides by the current build's total tonnage; the 무장 정보 weapon tables divide by that weapon's `stats.tons`.
 
 ## MASC Tooltip Rules
 

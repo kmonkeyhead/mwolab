@@ -680,6 +680,7 @@ const TEXT = {
     "equipmentInfo.velocityDirect": "탄속 다이렉트",
     "equipmentInfo.dps": "DPS",
     "equipmentInfo.hps": "HPS",
+    "equipmentInfo.dpt": "DPT",
     "equipmentInfo.health": "내구도",
     "equipmentInfo.allAmmo": "모든 탄약",
     "equipmentInfo.missileAmmo": "미사일 탄약",
@@ -1355,6 +1356,7 @@ const TEXT = {
     "equipmentInfo.velocityDirect": "Velocity Direct",
     "equipmentInfo.dps": "DPS",
     "equipmentInfo.hps": "HPS",
+    "equipmentInfo.dpt": "DPT",
     "equipmentInfo.health": "Health",
     "equipmentInfo.allAmmo": "All Ammo",
     "equipmentInfo.missileAmmo": "Missile Ammo",
@@ -10504,7 +10506,7 @@ function weaponDetailTotals() {
           ["FIREPOWER", fmt(alpha, 2)],
           ["DPS", fmt(dps, 2)],
           ["DPH", rowAlphaHeat > 0 ? fmt(alpha / rowAlphaHeat, 2) : "-"],
-          ["DPT", calc.totalTons > 0 ? fmt(alpha / calc.totalTons, 2) : "-"],
+          ["DPT", calc.totalTons > 0 ? fmt(dps / calc.totalTons, 2) : "-"],
         ];
     const heatEfficiencyMetric = [
       "HEAT EFFICIENCY",
@@ -12114,6 +12116,8 @@ function equipmentInfoWeaponRow(item, index) {
   const hps = heat > 0
     ? (isContinuousPerSecondWeapon(item) ? heat : heat / cycle)
     : Number.NaN;
+  const weaponTons = Number(stats.tons);
+  const dpt = weaponTons > 0 ? dps / weaponTons : Number.NaN;
   const perSecondUnit = usesPerSecondStats ? "/s" : "";
   const name = item.display_name || item.name || "-";
   const health = Number(stats.Health ?? stats.health);
@@ -12135,6 +12139,7 @@ function equipmentInfoWeaponRow(item, index) {
       velocityDirect,
       dps,
       hps,
+      dpt,
       dph,
       slots: Number(stats.slots),
       tons: Number(stats.tons),
@@ -12166,6 +12171,7 @@ function equipmentInfoWeaponRow(item, index) {
         : "-",
       dps: equipmentInfoValue(dps, 2),
       hps: equipmentInfoValue(hps, 2),
+      dpt: equipmentInfoValue(dpt, 2),
       dph: equipmentInfoValue(dph, 2),
       slots: equipmentInfoValue(stats.slots, 0),
       tons: equipmentInfoValue(stats.tons, 1),
@@ -12632,6 +12638,7 @@ function equipmentInfoBaseWeaponColumns({ duration = false, spread = false, weap
     { key: "dps", label: t("equipmentInfo.dps") },
     { key: "dph", label: t("equipmentInfo.dph") },
     { key: "hps", label: t("equipmentInfo.hps") },
+    { key: "dpt", label: t("equipmentInfo.dpt") },
     { key: "slots", label: t("common.slots") },
     { key: "tons", label: t("common.tons") },
     { key: "health", label: t("equipmentInfo.health") },
