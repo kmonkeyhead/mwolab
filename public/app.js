@@ -172,6 +172,77 @@ const MECHLAB_USER_VARIANT_PAIRS = [
   [915, 602], // GAR-E(P) / GAR-E
   [928, 781], // WHM-IIC-A(P) / WHM-IIC-A
   [768, 769], // WHM-IIC(S) / whm-prime
+  [3832, 3831], // NGA-PRIME(S) / NGA-PRIME
+  [947, 193], // WHK-B(P) / WHK-B
+  [3730, 3682], // KASAI / KASAI (LGD)
+  [3606, 3658], // DREADNOUGHT (LGD) / DREADNOUGHT
+  [929, 498], // MAD-IIC-D(P) / MAD-IIC-D
+  [757, 780], // MAD-IIC-2(L) / MAD-IIC2 (user-confirmed IDs)
+  [495, 849], // MAD-IIC-A / MAD-IIC-A (distinct user-confirmed IDs)
+  [877, 379], // HGN-IIC-B(P) / HGN-IIC-B
+  [923, 511], // SNV-B(P) / SNV-B
+  [3609, 3669], // SERAPH (LGD) / SERAPH
+  [892, 584], // MCII-B(P) / MCII-B
+  [3605, 3646], // MOONWALKER (LGD) / MOONWALKER
+  [939, 707], // BAS-B(P) / BAS-B
+  [851, 850], // BAS-E(S) / BAS-E
+  [959, 286], // EXE-A(P) / EXE-A
+  [3677, 3724], // SOVEREIGN (LGD) / SOVEREIGN
+  [3624, 3680], // EXE-MTSP / EXE-M
+  [976, 172], // DIREWOLF DWF-A(P) / DWF-A
+  [355, 303], // DWF-W(C) / DWF-W
+  [356, 303], // DWF-W(S) / DWF-W
+  [907, 408], // KDK-3(P) / KDK-3
+  [533, 408], // KDK-3(C) / KDK-3
+  [3612, 3678], // GAUSSZILLA (LGD) / GAUSSZILLA
+  [3666, 3614], // SR-1(P) / sr-1
+  [3621, 3618], // SR-6(S) / SR-6
+  [3721, 3670], // AKSUM / SR-AKLGD
+  [3744, 3745], // BANE-1(S) / BANE-1
+  [987, 14], // AWS-8Q(P) / AWS-8Q
+  [3676, 3723], // LI DOK TO (LGD) / LI DOK TO
+  [989, 89], // VTR-9B(P) / VTR-9B
+  [3601, 259], // ZEU-9S(P) / ZEU-9S
+  [758, 759], // CGR-1A1(S) / cgr-1a1
+  [3775, 759], // CGR-1A1CS / cgr-1a1
+  [3691, 761], // CGR-3K(O) / CGR-3K
+  [3603, 761], // CGR-3K(P) / CGR-3K
+  [763, 764], // HTM-27T(S) / htm-27t
+  [3604, 765], // HATAMOTO-KU HTM-27W(P) / HTM-27W
+  [3692, 766], // HTM-28TR(O) / HTM-28TR
+  [943, 46], // STK-5M(P) / STK-5M
+  [977, 50], // STK-5S(CS) / STK-5S
+  [838, 837], // STK-7D(S) / STK-7D
+  [3684, 3625], // WAR EMU / WAR EMU (LGD)
+  [3693, 310], // BLR-2C(O) / BLR-2C
+  [400, 310], // BLR-2C(C) / BLR-2C
+  [971, 149], // BLR-3M(P) / BLR-3M
+  [3722, 3672], // SPITFIRE / SPITFIRE (LGD)
+  [988, 301], // HGN-732B(P) / HGN-732B
+  [3694, 327], // MAL-1P(O) / MAL-1P
+  [848, 328], // MAL-2P(S) / MAL-2P
+  [529, 326], // MAL-MX90(C) / MAL-MX90
+  [888, 326], // MAL-MX90(P) / MAL-MX90
+  [951, 438], // CP-11-P(P) / CP-11-P
+  [3608, 3668], // ARGES (LGD) / ARGES
+  [979, 144], // BNC-3E(S) / BNC-3E
+  [991, 146], // BNC-3S(P) / BNC-3S
+  [3602, 620], // NSR-10P(P) / NSR-10P
+  [782, 783], // COR-5R(S) / cor-5r
+  [955, 785], // COR-7A(P) / COR-7A
+  [3704, 3703], // BSK-2(S) / BSK-2
+  [870, 17], // AS7-D-DC(P) / AS7-D-DC
+  [844, 843], // AS7-K3L / AS7-K3
+  [3626, 3696], // WARLORD (LGD) / WARLORD
+  [903, 238], // KGC-000(P) / KGC-000
+  [237, 238], // KGC-000(L) / KGC-000
+  [807, 818], // KGC-001(S) / KGC-001
+  [911, 569], // ANH-1X(P) / ANH-1X
+  [3613, 3679], // STONE CRUSHER (LGD) / STONE CRUSHER
+  [935, 685], // FNR-5B(P) / FNR-5B
+  [980, 3645], // JUGGERNAUT (LGD) / JUGGERNAUT
+  [790, 791], // MAD-4A(S) / mad-4a
+  [919, 795], // MAD-6S(P) / MAD-6S
 ];
 let mechNavigationReady = false;
 let mechSortTrigger = null;
