@@ -3129,6 +3129,42 @@ test("무기 쿼크·연사·사거리 공식", async (t) => {
     closeTo(api.effectiveWeaponStats(sourceWithLegacyCase, [canonicalLoader]).minReactivationTime, 0.2);
   });
 
+  await t.test("Artemis 장착 시 선택형 Artemis 무기 톤수에 업그레이드 extraTons를 더한다", () => {
+    const artemisUpgrade = {
+      id: 3050,
+      item_type: "upgrade",
+      name: "ArtemisType",
+      stats: { missileSpread: 0.7, extraSlots: 1, extraTons: 1 },
+    };
+    const standardUpgrade = {
+      id: 3051,
+      item_type: "upgrade",
+      name: "StandardGuidanceType",
+      stats: { extraSlots: 0, extraTons: 0 },
+    };
+    const artemisLrm = weapon({
+      id: 403,
+      name: "LRM10_Artemis",
+      hardpoint_type: "missile",
+      stats: { tons: 5, slots: 2, artemisAmmoType: "LRMAmmoArtemis" },
+    });
+    const builtInArtemis = weapon({
+      id: 404,
+      name: "BuiltInArtemis",
+      hardpoint_type: "missile",
+      stats: { tons: 3, artemisAmmoType: "LRMAmmoArtemis", alwaysHasArtemis: 1 },
+    });
+    resetEquipment({ 3050: artemisUpgrade, 3051: standardUpgrade });
+    api.state.equipment.families = { upgrades: [3050, 3051] };
+
+    assert.equal(api.effectiveItemTons(artemisLrm), 5);
+    api.state.currentBuild.upgrades.artemis.Equipped = true;
+    assert.equal(api.effectiveItemTons(artemisLrm), 6);
+    assert.equal(api.effectiveItemSlots(artemisLrm), 3);
+    assert.equal(api.effectiveItemTons(builtInArtemis), 3);
+    assert.match(api.equipmentTooltipGroups(artemisLrm, 0, [], [])[0][0][1], /^6(?:\.0+)?$/);
+  });
+
   await t.test("Artemis와 Railgun Capacitor는 실제 계산값을 장비 출처로 표시한다", () => {
     const artemis = {
       id: 3050,

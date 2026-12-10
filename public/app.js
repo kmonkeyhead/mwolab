@@ -3105,6 +3105,13 @@ function effectiveItemSlots(item, build = state.currentBuild) {
   return itemSlots(item) + extraSlots;
 }
 
+function effectiveItemTons(item, build = state.currentBuild) {
+  const extraTons = isArtemisWeapon(item) && artemisEquipped(build)
+    ? number(guidanceUpgrade(build)?.stats?.extraTons)
+    : 0;
+  return itemTons(item) + extraTons;
+}
+
 function guidanceMismatch(item, build = state.currentBuild) {
   if (!isGuidanceWeapon(item)) return "";
   if (isArtemisWeapon(item) && !artemisEquipped(build)) {
@@ -7374,8 +7381,6 @@ function calculateBuild() {
     state.currentBuild,
   );
   const structureUpgrade = itemById(state.currentBuild.upgrades?.structure?.ItemID);
-  const selectedGuidanceUpgrade = guidanceUpgrade();
-  const guidanceTons = number(selectedGuidanceUpgrade?.stats?.extraTons);
   const requiredStructureSlots = structureUpgradeSlots(mech, state.currentBuild);
   const requiredArmorSlots = armorUpgradeSlots(mech, state.currentBuild);
   const fixedArmorSlotsByComponent = fixedArmorUpgradeSlots(mech, state.currentBuild);
@@ -7506,9 +7511,8 @@ function calculateBuild() {
       }
       const mismatch = guidanceMismatch(item);
       if (mismatch) usage.warnings.push(mismatch);
-      const artemisWeapon = isArtemisWeapon(item) && artemisEquipped();
       usage.slots += effectiveItemSlots(item);
-      itemTonnage += itemTons(item) + (artemisWeapon ? guidanceTons : 0);
+      itemTonnage += effectiveItemTons(item);
       heat += itemHeat(item);
       const mountType = equipmentHardpointType(item);
       if (mountType) {
@@ -13257,7 +13261,7 @@ function renderEquipmentList() {
               <button class="item-row ${mountType || item.item_type}${ammoClass}${active}" data-item="${item.id}" type="button" aria-label="${escapeHtml(item.display_name)}">
                 <span class="item-row-name"><span class="item-type-mark">${HARDPOINT_LABELS[mountType] || String(item.item_type || "?")[0].toUpperCase()}</span><strong>${item.display_name}</strong></span>
                 <span>${effectiveItemSlots(item)}</span>
-                <span>${fmt(itemTons(item))}</span>
+                <span>${fmt(effectiveItemTons(item))}</span>
               </button>
             `;
           }).join("")}
@@ -14017,7 +14021,7 @@ function renderLoadoutItem(component, entry, index, engineBayCalc = null, ghostH
     `;
   }
   const row = `
-    <div class="slot-item ${mountType || item.item_type}${ammoClass}${ghostHeatClass}" data-loadout-item="${component}:${index}" style="--slot-span:${slots}" aria-label="${escapeHtml(item.display_name)} / ${slots} slots / ${fmt(itemTons(item))} tons">
+    <div class="slot-item ${mountType || item.item_type}${ammoClass}${ghostHeatClass}" data-loadout-item="${component}:${index}" style="--slot-span:${slots}" aria-label="${escapeHtml(item.display_name)} / ${slots} slots / ${fmt(effectiveItemTons(item))} tons">
       <span class="slot-item-mark">${HARDPOINT_LABELS[mountType] || String(item.item_type || "?")[0].toUpperCase()}</span>
       <strong>${item.display_name}</strong>
     </div>
@@ -16348,7 +16352,7 @@ function equipmentTooltipGroups(
   const stats = item?.stats || {};
   const effectiveQuirkValues = quirkValues(quirks);
   const groups = [[
-      ["TONS", tooltipNumber(itemTons(item), 2)],
+      ["TONS", tooltipNumber(effectiveItemTons(item), 2)],
       ["SLOTS", tooltipNumber(effectiveItemSlots(item), 0)],
   ]];
 
@@ -18974,7 +18978,7 @@ function mobilePickerData(component, category = "weapons") {
         name: item.display_name || item.name || String(item.id),
         type: type || item.item_type || "equipment",
         slots: effectiveItemSlots(item),
-        tons: itemTons(item),
+        tons: effectiveItemTons(item),
         warning,
         slotShortage: /(?:^|:\s*)Slots\s+\d+\/\d+/i.test(warning),
       };
@@ -19158,6 +19162,8 @@ if (globalThis.__MWOLAB_TEST__) {
     standardEngineSlotCount,
     emptyEngineReservedSlots,
     itemTons,
+    effectiveItemTons,
+    effectiveItemSlots,
     structureUpgradeSlots,
     armorUpgradeSlots,
     fixedArmorUpgradeSlots,
