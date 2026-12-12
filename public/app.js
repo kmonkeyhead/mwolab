@@ -3398,12 +3398,12 @@ function equipmentLimitGroupLabel(group) {
   return group === "active-probe" ? "ACTIVE PROBE" : "TARGET COMPUTER";
 }
 
-function installedEquipmentLimitGroupItems(group) {
-  return installedMechItems("module").filter((item) => equipmentLimitGroup(item) === group);
+function installedEquipmentLimitGroupItems(group, component = null) {
+  return installedMechItems("module", component).filter((item) => equipmentLimitGroup(item) === group);
 }
 
-function equipmentLimitGroupMaximum(group, candidate = null) {
-  const limits = [candidate, ...installedEquipmentLimitGroupItems(group)]
+function equipmentLimitGroupMaximum(group, installed, candidate = null) {
+  const limits = [candidate, ...installed]
     .filter((item) => equipmentLimitGroup(item) === group)
     .map((item) => number(item.stats?.amountAllowed))
     .filter((limit) => limit > 0);
@@ -7619,9 +7619,9 @@ function calculateBuild() {
   if (installedJumpJetCount > jumpJetLimit) {
     warnings.push(t("build.jumpJetFull", { used: installedJumpJetCount, limit: jumpJetLimit }));
   }
-  ["target-computer", "active-probe", "case"].forEach((group) => {
-    const installed = installedEquipmentLimitGroupItems(group);
-    const limit = equipmentLimitGroupMaximum(group);
+  function checkEquipmentLimit(group, component = null) {
+    const installed = installedEquipmentLimitGroupItems(group, component);
+    const limit = equipmentLimitGroupMaximum(group, installed);
     if (installed.length > limit) {
       warnings.push(t("build.equipmentGroupFull", {
         group: equipmentLimitGroupLabel(group),
@@ -7629,7 +7629,10 @@ function calculateBuild() {
         limit,
       }));
     }
-  });
+  }
+  checkEquipmentLimit("target-computer");
+  checkEquipmentLimit("active-probe");
+  for (const component of COMPONENT_ORDER) checkEquipmentLimit("case", component);
 
   armor += Object.values(state.currentBuild.rearArmor || {}).reduce((sum, value) => sum + number(value), 0);
   const armorUpgradeId = state.currentBuild.upgrades?.armor?.ItemID;
@@ -8677,11 +8680,11 @@ function restoreMechListScroll() {
   if (list) list.scrollTop = state.mechListScrollTop;
 }
 
-function installedMechItems(itemType) {
+function installedMechItems(itemType, targetComponent = null) {
   if (!state.selectedMech || !state.currentBuild) return [];
   const definition = effectiveDefinition(state.selectedMech, state.currentBuild);
   const items = [];
-  for (const component of COMPONENT_ORDER) {
+  for (const component of targetComponent ? [targetComponent] : COMPONENT_ORDER) {
     const fixedIds = definition.components?.[component]?.fixed || [];
     const installedIds = (state.currentBuild.components?.[component]?.items || [])
       .map((entry) => entry.item_id);
@@ -13179,7 +13182,7 @@ function equipmentMatchesSelectedMechCapabilities(item, capabilities = selectedM
     const maxTons = number(item.stats?.maxTons);
     return capabilities.maxJumpJets > 0
       && (!minTons || capabilities.tons >= minTons)
-      && (!maxTons || capabilities.tons <= maxTons);
+      && (!maxTons || capabilities.tons < maxTons);
   }
   if (item.item_type === "masc") {
     const minTons = number(item.stats?.TonsMin);
@@ -17092,11 +17095,13 @@ function dropValidation(item, component, source = null) {
   if (!itemAllowedInComponent(item, component)) return t("build.noAutoInstallLocation");
   const limitGroup = equipmentLimitGroup(item);
   if (limitGroup) {
-    const limit = equipmentLimitGroupMaximum(limitGroup, item);
-    const current = installedEquipmentLimitGroupItems(limitGroup).length;
+    const limitComponent = limitGroup === "case" ? component : null;
+    const installed = installedEquipmentLimitGroupItems(limitGroup, limitComponent);
+    const limit = equipmentLimitGroupMaximum(limitGroup, installed, item);
     const movingSameGroup = movingInstalledItem
+      && (!limitComponent || source.component === component)
       && equipmentLimitGroup(itemById(source.itemId)) === limitGroup;
-    const next = current - (movingSameGroup ? 1 : 0) + 1;
+    const next = installed.length - (movingSameGroup ? 1 : 0) + 1;
     if (next > limit) {
       return t("build.equipmentGroupFull", {
         group: equipmentLimitGroupLabel(limitGroup),
